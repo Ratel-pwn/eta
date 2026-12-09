@@ -74,6 +74,11 @@ export interface SessionHandle {
    * session is done when its run is.
    */
   backgrounded?: (wait: BackgroundWait) => Promise<Backgrounded>;
+  /**
+   * How many tasks the session's runtime still runs in the background for the agent now (the
+   * oar delegate's count). Absent where the session cannot tell.
+   */
+  pendingBackground?: () => number;
 }
 
 /** How long `SessionHandle.backgrounded` waits, and what ends the wait early. */
@@ -303,6 +308,10 @@ class LocalHandle implements SessionHandle {
    * notification (the session's `wake` starts a run for it): wait for that run, and answer it the
    * way `run` answers its own. A run already going when this is asked is that turn.
    */
+  pendingBackground(): number {
+    return this.#managed.background?.() ?? 0;
+  }
+
   backgrounded(wait: BackgroundWait): Promise<Backgrounded> {
     const managed = this.#managed;
     const pending = managed.background;
