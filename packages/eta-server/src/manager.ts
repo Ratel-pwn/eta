@@ -100,6 +100,11 @@ export interface ManagedSession {
    * on the session's bus as `runtime:background`, for a host to push to its clients.
    */
   pending?: () => SessionPending;
+  /**
+   * Stop one of the tasks it is pending on (oar `stopTask`), leaving the session and its other work
+   * alone. Absent where `pending` is, and where the runtime has no single-task stop.
+   */
+  stopTask?: (taskId: string) => Promise<{ stopped: boolean; reason?: string }>;
 }
 
 /** A session that has no turn running but is not done: what it waits on. */
@@ -889,11 +894,21 @@ export class SessionManager {
       const emit = kernelEmit(session.kernel.ctx);
       told = (tasks) =>
         emit("runtime:background", { tasks: [...tasks], at: Date.now() });
+      if (pending !== undefined)
+        // What the session is pending on is part of its state, so a run panel following the
+        // session lists it live; `runtime:background` is what pushes it.
+        session.view.contribute({
+          name: "background",
+          project: () => pending().tasks,
+          revision: () => JSON.stringify(pending().tasks),
+        });
+      const stopTask = runtime.stopTask;
       const managed: ManagedSession = {
         meta,
         session,
         ...(background === undefined ? {} : { background }),
         ...(pending === undefined ? {} : { pending }),
+        ...(stopTask === undefined ? {} : { stopTask }),
       };
       this.open.set(meta.id, managed);
       this.runtimeOf.set(meta.id, runtime);

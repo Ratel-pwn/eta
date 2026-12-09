@@ -106,6 +106,7 @@ import { ConversationPolicies } from "./conversations/policy";
 import { ConversationStore } from "./conversations/store";
 import { ConversationTargets } from "./conversations/targets";
 import { Timeline } from "./conversations/timeline";
+import { MemberPending } from "./conversations/views";
 import { EncryptedCredentialTable } from "./credentials/table";
 import { dataPlugin } from "./data-plugin";
 import { databasePath } from "./db";
@@ -1051,7 +1052,12 @@ export function createProduct(options: {
     warn,
   });
 
-  const targets = new ConversationTargets({ conversations, timeline });
+  const memberPending = new MemberPending();
+  const targets = new ConversationTargets({
+    conversations,
+    timeline,
+    pending: memberPending,
+  });
   const created = (id: string): void => targets.add(id);
 
   // The task board, and the artifacts its cards list.
@@ -2300,6 +2306,7 @@ export function createProduct(options: {
             engine,
             attachments,
             targets,
+            pending: memberPending,
             search,
             changed,
             created,

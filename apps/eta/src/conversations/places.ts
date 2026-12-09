@@ -11,6 +11,7 @@
  */
 import type {
   DaemonRunEvent,
+  PendingView,
   PromptImage,
   RunMessageUsage,
   RunOutcome,
@@ -74,6 +75,13 @@ export interface SessionHandle {
    * session is done when its run is.
    */
   backgrounded?: (wait: BackgroundWait) => Promise<Backgrounded>;
+  /**
+   * The work the session's runtime runs in the background for the agent now (`backgrounded` waits
+   * on it). Absent where the session cannot tell, as `backgrounded` is.
+   */
+  pending?: () => PendingView;
+  /** Be told whenever that work changes, until the returned call. Absent with `pending`. */
+  onPending?: (listener: () => void) => () => void;
 }
 
 /** How long `SessionHandle.backgrounded` waits, and what ends the wait early. */
@@ -286,6 +294,20 @@ class LocalHandle implements SessionHandle {
         return outcome;
       },
     );
+  }
+
+  get pending(): (() => PendingView) | undefined {
+    const pending = this.#managed.pending;
+    return pending === undefined ? undefined : () => pending();
+  }
+
+  get onPending(): ((listener: () => void) => () => void) | undefined {
+    if (this.#managed.pending === undefined) return undefined;
+    const on = kernelOn(this.#managed.session.kernel.ctx);
+    return (listener) => {
+      const off = on("runtime:background", () => listener());
+      return () => void off();
+    };
   }
 
   abort(): void {

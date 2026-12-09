@@ -10,6 +10,7 @@ import type { CallFrame } from "@eta/client-wire-proto";
 import type {
   GoalState,
   ImageContent,
+  RuntimeBackgroundTask,
   StoredTask,
   Task,
   TaskStatus,
@@ -160,6 +161,10 @@ export class SessionsService extends Service implements SessionsApi {
   private offs: (() => void)[] = [];
 
   private readonly listeners = new Set<SessionsListener>();
+  /** Who is told when an open session's background work changes (`onBackground`). */
+  private readonly backgroundListeners = new Set<
+    (id: string, tasks: readonly RuntimeBackgroundTask[]) => void
+  >();
 
   constructor(
     ctx: ConstructorParameters<typeof Service>[0],
@@ -290,6 +295,42 @@ export class SessionsService extends Service implements SessionsApi {
 
   async abort(id: string): Promise<void> {
     (await this.open(id)).managed.session.runner.abort();
+  }
+
+  /**
+   * The work an open session's runtime runs in the background for the agent, as it is now: what
+   * the session is pending on. Empty for a session that is not open here or has none.
+   */
+  pending(id: string): RuntimeBackgroundTask[] {
+    return this.held.get(id)?.managed.pending?.().tasks ?? [];
+  }
+
+  /** Be told whenever an open session's background work changes, until the returned call. */
+  onBackground(
+    listener: (id: string, tasks: readonly RuntimeBackgroundTask[]) => void,
+  ): () => void {
+    this.backgroundListeners.add(listener);
+    return () => this.backgroundListeners.delete(listener);
+  }
+
+  /**
+   * Stop one task a session's runtime runs in the background (oar `stopTask`), and nothing else of
+   * the session. Answers whether the runtime took the stop, and why not when it did not; the task
+   * leaves `pending` when the runtime says it ended.
+   */
+  async stopTask(
+    id: string,
+    taskId: string,
+  ): Promise<{ stopped: boolean; reason?: string }> {
+    const managed = this.held.get(id)?.managed;
+    if (managed === undefined)
+      return { stopped: false, reason: "the session is not open" };
+    if (managed.stopTask === undefined)
+      return {
+        stopped: false,
+        reason: "this session's runtime cannot stop one task on its own",
+      };
+    return await managed.stopTask(taskId);
   }
 
   /**
@@ -717,6 +758,20 @@ export class SessionsService extends Service implements SessionsApi {
       subscribeBus(managed, (name, payload) => {
         if (name === "turn:run-start") attached.running = true;
         if (name === "turn:run-end") attached.running = false;
+        if (name === "runtime:background") {
+          const { tasks } = payload as { tasks: RuntimeBackgroundTask[] };
+          for (const listener of this.backgroundListeners) {
+            try {
+              listener(id, tasks);
+            } catch (error) {
+              this.warn(
+                `[eta-server] a background listener failed: ${String(error)}`,
+              );
+            }
+          }
+          // The session's `background` section moved: a stop button is waiting on it.
+          this.wire.pushNow(`sessions.${id}`);
+        }
         attached.updated = Date.now();
         this.announce(attached);
         // Context observations are published through the validated projection.
@@ -899,6 +954,21 @@ export function sessionsPlugin(options: SessionsPluginOptions) {
                 : { ifRunning: args.ifRunning }),
             });
             return { result: { session: args.session, queued: true } };
+          }),
+        );
+        registrations.push(
+          routed("stopTask", async (call) => {
+            const { session, task } = (call.args ?? {}) as Partial<
+              SessionArgs["stopTask"]
+            >;
+            if (typeof session !== "string" || typeof task !== "string")
+              throw new Error("sessions.stopTask needs a session and a task");
+            const outcome = await service.stopTask(session, task);
+            if (!outcome.stopped)
+              throw new Error(
+                `sessions.stopTask: ${outcome.reason ?? "the runtime refused"}`,
+              );
+            return { result: { session, task, stopped: true } };
           }),
         );
         registrations.push(

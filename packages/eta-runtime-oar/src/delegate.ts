@@ -650,6 +650,32 @@ export class OarDelegate implements RunDelegate {
     return tasks;
   }
 
+  /**
+   * Stop one task the runtime runs in the background (oar `stopTask`), leaving the session and its
+   * other work alone. Answers whether the runtime took the stop: its end is told by its own
+   * `task_ended` later, not here. Refused where the runtime has no single-task stop, where the
+   * session has no process, and for a task that is not one of its background tasks.
+   */
+  async stopTask(
+    taskId: string,
+  ): Promise<{ stopped: boolean; reason?: string }> {
+    const task = this.#tasks.get(taskId);
+    if (task === undefined || !task.background || task.ambient)
+      return { stopped: false, reason: "no such background task" };
+    const session = this.#opened?.session;
+    if (session === undefined)
+      return { stopped: false, reason: "the runtime's process is not up" };
+    if (session.stopTask === undefined)
+      return {
+        stopped: false,
+        reason: "this runtime cannot stop one task on its own",
+      };
+    const outcome = await session.stopTask(taskId);
+    return outcome.kind === "accepted"
+      ? { stopped: true }
+      : { stopped: false, reason: outcome.reason };
+  }
+
   /** Whether a runtime process is up for this session, and when the session last did anything. */
   residency(): { resident: boolean; lastActive: number } {
     return {

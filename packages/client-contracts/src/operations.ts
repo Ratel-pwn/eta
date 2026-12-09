@@ -11,6 +11,7 @@ export const SESSION_ACTIONS = [
   "resync",
   "prompt",
   "abort",
+  "stopTask",
   "rename",
   "pin",
   "archive",
@@ -115,6 +116,11 @@ export interface SessionArgs {
   resync: Session;
   prompt: Session & PromptInput;
   abort: Session;
+  /**
+   * Stop one task the session's runtime runs in the background (its `background` section), and
+   * nothing else of the session. Fails, with why, where the runtime cannot stop one task.
+   */
+  stopTask: Session & { task: string };
   rename: Session & { title?: string };
   pin: Session & { pinned: boolean };
   archive: Session & { archived: boolean };

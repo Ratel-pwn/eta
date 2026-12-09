@@ -112,6 +112,11 @@ export interface SessionRuntime {
   /** Those tasks, each with its name, start and latest state: what a pending session waits on. */
   backgroundTasks?: () => RuntimeBackgroundTask[];
   /**
+   * Stop one of those tasks on its own (oar `stopTask`). Answers whether the runtime took it; the
+   * task leaves `backgroundTasks` when the runtime says it ended.
+   */
+  stopTask?: (taskId: string) => Promise<{ stopped: boolean; reason?: string }>;
+  /**
    * Let the runtime's process go while the session is idle, keeping the conversation: the next run
    * resumes it, as after a restart. Answers `false`, and keeps the process, while anything is under
    * way (a run, a compaction, a background task) or where the runtime could not pick the
