@@ -34,6 +34,7 @@ import { follow, relativeTime, useHost } from "../../services/host";
 import { Chip } from "../../ui/chip";
 import { routineTime } from "../routines/schedule";
 import { TaskReviewDialog } from "../tasks/review-dialog";
+import { confirmMove } from "../tasks/run-confirm";
 import { TaskGlyph } from "../tasks/status";
 import {
   MetaLink,
@@ -511,6 +512,13 @@ export function PendingBoard(props: {
     async function submit(decision: "done" | "todo") {
       if (submitting()) return;
       submitting.set(true);
+      // Accepting stops what still runs: said first when anything does (#790).
+      const choices =
+        decision === "done" ? await confirmMove(host, task.id, "done") : {};
+      if (choices === undefined) {
+        submitting.set(false);
+        return;
+      }
       const done = await host.action(() =>
         decision === "done"
           ? host.call("tasks", "update", { taskId: task.id, status: "done" })
