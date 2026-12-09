@@ -49,6 +49,7 @@ import { Type } from "typebox";
 import { resolveNamed } from "../conversations/routing";
 import { taskOf } from "../session-owner";
 import { ARCHIVED_RULE, archivedNote, archivedSaid } from "./archived";
+import { GROUP_WAKE_BUDGET } from "./group-wake";
 import { executorOf } from "./store";
 
 /** A failure the model can act on, from anything the board refused. */
@@ -1159,7 +1160,12 @@ function runTools(
       "summary becomes a comment on the task and is posted in the conversation the task came " +
       "from, in your name, and the task moves to review for the user to accept. Say what you " +
       "did, the result (the branch, files, anything to look at) and what the user should check. " +
-      "Call it when you are done: a run that stops without it is reminded once, then fails.",
+      "Call it when you are done: a run that stops without it is reminded once, then fails. " +
+      "When the task is linked to a group, the result is posted there; notify @-mentions other " +
+      "members of that group in it, who wake in the group with its whole history to look at the " +
+      "result (conversation_info lists them). A task wakes its group at most " +
+      `${GROUP_WAKE_BUDGET} times until the user writes again; past that the result is posted ` +
+      "but wakes nobody.",
     parameters: Type.Object({
       summary: Type.String({
         description: "What you did, the result, and what to check",
@@ -1170,6 +1176,12 @@ function runTools(
             "in_review (the default) when the work is done; blocked when you cannot go on without the user",
         }),
       ),
+      notify: Type.Optional(
+        Type.Array(Type.String(), {
+          description:
+            "Members of the task's linked group to @-mention in the result and wake there, by name: only current members, not you",
+        }),
+      ),
     }),
     execute(args) {
       try {
@@ -1177,6 +1189,7 @@ function runTools(
           runner.submit(workingRun().id, {
             summary: args.summary,
             status: args.status ?? "in_review",
+            notify: args.notify,
           }),
         );
       } catch (error) {
