@@ -2,6 +2,7 @@ import type {
   CompactResult,
   PromptImage,
   PromptInput,
+  RuntimeRelease,
   SessionArgs,
   SessionImage,
   SidebarSession,
@@ -289,6 +290,15 @@ export class SessionsService extends Service implements SessionsApi {
 
   async abort(id: string): Promise<void> {
     (await this.open(id)).managed.session.runner.abort();
+  }
+
+  /**
+   * Let the session's idle runtime process go, keeping the session open: the next run resumes the
+   * runtime's conversation (`SessionManager.releaseRuntime`). A session that is not open has no
+   * process to let go, and is not opened for this.
+   */
+  release(id: string): Promise<RuntimeRelease> {
+    return this.manager.releaseRuntime(id);
   }
 
   /** Close a session: its directory stays, its slot and its wire presence go. */
