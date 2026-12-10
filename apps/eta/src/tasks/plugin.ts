@@ -285,8 +285,24 @@ export function tasksPlugin(deps: TasksDeps, applied: () => void) {
             args.string("taskId"),
             fieldsOf(args),
             USER,
+            {
+              start: args.optionalBoolean("start"),
+              stopRun: args.optionalBoolean("stopRun"),
+            },
           );
           return { result: { task } };
+        }),
+
+        wire.handle("tasks", "moveAnswer", (call) => {
+          const args = new Args(call);
+          return {
+            result: {
+              answer: board.moveAnswer(
+                args.string("taskId"),
+                args.string("status"),
+              ),
+            },
+          };
         }),
 
         wire.handle("tasks", "comment", (call) => {
@@ -302,6 +318,18 @@ export function tasksPlugin(deps: TasksDeps, applied: () => void) {
                 attachments: args.strings("attachments"),
               },
             ),
+          };
+        }),
+
+        // Whom a draft comment of the user would wake, for the composer to say before it is sent.
+        wire.handle("tasks", "commentRoute", (call) => {
+          const args = new Args(call);
+          return {
+            result: {
+              route: board.routeComment(args.string("taskId"), USER, {
+                mentions: args.strings("mentions"),
+              }),
+            },
           };
         }),
 
